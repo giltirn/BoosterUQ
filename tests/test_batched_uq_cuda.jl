@@ -1,3 +1,8 @@
+Threads.nthreads(:default) >= 2 || error(
+    "This test requires at least 2 threads in Julia's default thread pool. " *
+    "Restart Julia with --threads=2 (or JULIA_NUM_THREADS=2)."
+)
+
 using Test
 using ChainRulesCore
 using LinearAlgebra
@@ -59,12 +64,22 @@ end
         beta_gamma_enter=lowered,
         t_exit=lowered,
         beta_gamma_exit=lowered,
+        s0=lowered,
+        s_enter=lowered,
+        step0=3,
+        n_steps=5,
     )
     converted_reference = CUDA_CONVERT(reference)
     @test isbitstype(typeof(converted_reference))
+    @test converted_reference.s0 === converted
+    @test converted_reference.s_enter === converted
+    @test converted_reference.step0 == 3
+    @test converted_reference.n_steps == 5
 end
 
 @testset "DHCD6 and DHCF6 corrector mapping" begin
+    template = CUQ._BoosterLatticeTemplate.booster
+    @test all(element -> !isnothing(element.tracking_method), template.line)
     base = CUQ._BoosterLatticeTemplate.default_booster_operating_point()
     point(index) = merge(base, (;
         corrector_currents=ntuple(
@@ -395,11 +410,14 @@ end
     )
     factors = 1 .+ 0.002 .* sin.(1:CUQ.N_QUADS)
     cpu_lattice = CUQ.BoosterBatchProblem(prepared).primal.lattice
-    check_reference = Base.get_extension(
+    resolve_reference! = Base.get_extension(
         CUQ.BeamTracking, :BeamTrackingBeamlinesExt,
-    ).check_bl_bunch!
+    ).resolve_reference!
+    check_reference(bunch) = resolve_reference!(
+        bunch, cpu_lattice.species_ref, cpu_lattice.p_over_q_ref, false,
+    )
     try
-        check_reference(CUQ.BeamTracking.Bunch(zeros(nsettings, 6)), cpu_lattice, false)
+        check_reference(CUQ.BeamTracking.Bunch(zeros(nsettings, 6)))
         @info "Default CPU Bunch now accepts the batched reference"
     catch err
         err isa TypeError || rethrow()
@@ -408,15 +426,13 @@ end
     batch_reference = cpu_lattice.p_over_q_ref
     @test check_reference(
         CUQ.BeamTracking.Bunch(zeros(nsettings, 6); p_over_q_ref=batch_reference),
-        cpu_lattice, false,
-    )[2] isa CUQ.BatchParam
+    ).p_over_q_ref isa CUQ.BatchParam
     @test check_reference(
         CUQ.BeamTracking.Bunch(
             zeros(nsettings, 6); p_over_q_ref=batch_reference,
             t_ref=CUQ.BatchParam(0.0),
         ),
-        cpu_lattice, false,
-    )[2] isa CUQ.BatchParam
+    ).p_over_q_ref isa CUQ.BatchParam
     cpu_scibmad = SciBmad.find_closed_orbit(
         cpu_lattice; v0=zeros(nsettings, 6),
         coasting_beam=true, batch=Val(true), rf_on=false, warn=false,

@@ -42,8 +42,7 @@ const BOOSTER_DRIFT_LENGTHS = (
     LDH4=0.0,
 )
 
-@inline _drift(name::Symbol, length) = LineElement(
-    kind="Drift",
+@inline _drift(name::Symbol, length) = Beamlines.Drift(
     name=String(name),
     L=length,
 )
@@ -52,37 +51,30 @@ const BOOSTER_DRIFT_LENGTHS = (
     getproperty(BOOSTER_DRIFT_LENGTHS, name),
 )
 
-@inline _marker(name::Symbol; kwargs...) = LineElement(;
-    kind="Marker",
+@inline _marker(name::Symbol; kwargs...) = Beamlines.Marker(;
     name=String(name),
     kwargs...,
 )
-@inline _bpm(name::Symbol) = LineElement(
-    kind="BPM",
+@inline _bpm(name::Symbol) = Beamlines.BPM(
     name=String(name),
 )
-@inline _hkicker(name::Symbol; kwargs...) = LineElement(;
-    kind="HKicker",
+@inline _hkicker(name::Symbol; kwargs...) = Beamlines.HKicker(;
     name=String(name),
     kwargs...,
 )
-@inline _vkicker(name::Symbol; kwargs...) = LineElement(;
-    kind="VKicker",
+@inline _vkicker(name::Symbol; kwargs...) = Beamlines.VKicker(;
     name=String(name),
     kwargs...,
 )
-@inline _quadrupole(name::Symbol, length) = LineElement(
-    kind="Quadrupole",
+@inline _quadrupole(name::Symbol, length) = Beamlines.Quadrupole(
     name=String(name),
     L=length,
 )
-@inline _sextupole(name::Symbol) = LineElement(
-    kind="Sextupole",
+@inline _sextupole(name::Symbol) = Beamlines.Sextupole(
     name=String(name),
     L=LENS,
 )
-@inline _dipole(name::Symbol) = LineElement(
-    kind="SBend",
+@inline _dipole(name::Symbol) = Beamlines.SBend(
     name=String(name),
     L=LEND,
     angle=LEND/RHO,
@@ -92,56 +84,56 @@ const BOOSTER_DRIFT_LENGTHS = (
 function _cell_entrance(sector::Char, position::Int)
     key = Symbol(sector, position)
 
-    key === :C1 && return LineElement[
+    key === :C1 && return LatElement[
         _drift(:L028), _hkicker(:IJKDHC1), _drift(:L030),
     ]
-    key === :C4 && return LineElement[]
-    key === :C6 && return LineElement[
+    key === :C4 && return LatElement[]
+    key === :C6 && return LatElement[
         _drift(:L02835), _marker(:IJFOIL), _drift(:L02869),
     ]
-    key === :C7 && return LineElement[
+    key === :C7 && return LatElement[
         _drift(:L028), _hkicker(:IJKDHC7), _drift(:L030),
     ]
-    key === :D1 && return LineElement[
+    key === :D1 && return LatElement[
         _drift(:L028), _hkicker(:IJKDHD1), _drift(:L030),
     ]
-    LineElement[_drift(:L057)]
+    LatElement[_drift(:L057)]
 end
 
 function _missing_dipole_section(sector::Char, position::Int)
     key = Symbol(sector, position)
 
-    key === :A3 && return LineElement[
+    key === :A3 && return LatElement[
         _drift(:LDHH), _marker(:CAVITY), _drift(:LDHH),
     ]
-    key === :B6 && return LineElement[
+    key === :B6 && return LatElement[
         _drift(:LDHH), _marker(:SPTMB6), _drift(:LDHH),
     ]
-    key === :C3 && return LineElement[
+    key === :C3 && return LatElement[
         _drift(:L032), _hkicker(:IJKDHC3), _drift(:L2757),
         _marker(:SPTMC3), _drift(:L0218),
     ]
-    key === :D3 && return LineElement[
+    key === :D3 && return LatElement[
         _drift(:LDH1), _marker(:IPMV), _drift(:LDH2), _marker(:IPMSK),
         _drift(:LDH3), _marker(:IPMH),
         _hkicker(:SPTMD3; L=34.89inch),
         _drift(:LDH4),
     ]
-    key === :D6 && return LineElement[
+    key === :D6 && return LatElement[
         _marker(:SPTMD6),
         _drift(:LDH),
     ]
-    key === :F3 && return LineElement[
+    key === :F3 && return LatElement[
         _drift(:LEK1, 0.130 + 0.2731), _hkicker(:X1DHF3),
         _drift(:LEK2, 0.6096), _hkicker(:X2DHF3),
         _drift(:LEK3, 0.5004), _hkicker(:X3DHF3),
         _drift(:LEK4, 0.5391), _hkicker(:X4DHF3),
         _drift(:LEK5, 0.4978 - 0.130),
     ]
-    key === :F6 && return LineElement[
+    key === :F6 && return LatElement[
         _marker(:START_OF_BTA), _marker(:SPTMF6), _drift(:LDH),
     ]
-    LineElement[_drift(:LDH)]
+    LatElement[_drift(:LDH)]
 end
 
 function _cell_exit(sector::Char, position::Int)
@@ -150,13 +142,13 @@ function _cell_exit(sector::Char, position::Int)
     key === :C3 && return _missing_dipole_section(sector, position)
 
     if key === :A4
-        return LineElement[
+        return LatElement[
             _drift(:L031s), _quadrupole(:ACQA4, LENACQ),
             _drift(:L031s), _dipole(:DHA4),
         ]
     end
 
-    tail = LineElement[]
+    tail = LatElement[]
     key === :F2 && push!(tail, _marker(:START_OF_BEXT))
     push!(tail, _drift(isodd(position) ? :L029 : :L031))
 
@@ -192,14 +184,14 @@ function _booster_cell(sector::Char, position::Int)
 end
 
 """
-    build_booster_lattice() -> Vector{LineElement}
+    build_booster_lattice() -> Vector{LatElement}
 
 Build a fresh, unpowered Booster lattice. The batched UQ compiler installs
 strengths with the scalar, automatic-differentiation, or GPU value type needed
 for a particular problem.
 """
 function build_booster_lattice()
-    lattice = LineElement[]
+    lattice = LatElement[]
     for sector in BOOSTER_SECTORS, position in BOOSTER_POSITIONS
         append!(lattice, _booster_cell(sector, position))
     end

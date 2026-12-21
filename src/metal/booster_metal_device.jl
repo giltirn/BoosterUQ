@@ -126,5 +126,7 @@ function UQ.BeamTracking.Adapt.adapt_structure(
         adapt(reference.t_enter), adapt(reference.beta_gamma_enter),
         adapt(reference.t_exit), adapt(reference.beta_gamma_exit),
         adapt(reference.L), adapt(reference.g), adapt(reference.ds_step),
+        adapt(reference.s0), adapt(reference.s_enter),
+        reference.step0, reference.n_steps,
     )
 end

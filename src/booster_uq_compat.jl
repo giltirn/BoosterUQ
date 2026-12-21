@@ -16,10 +16,10 @@ BeamTracking.num_lower(::Type{D}, x::Tuple) where
 # BeamTracking's reference-energy formulas multiply a Float32 BatchParam by
 # Float64 physical constants before `num_lower` runs. Metal cannot allocate
 # that intermediate Float64 array.
-function BeamTracking.R_to_beta_gamma(species::BeamTracking.Species, r::BatchParam)
+function Beamlines.R_to_beta_gamma(species::BeamTracking.Species, r::BatchParam)
     b = r.batch
     T = b isa AbstractArray ? eltype(b) : typeof(b)
-    scale = T(BeamTracking.R_to_beta_gamma(species, one(T)))
+    scale = T(Beamlines.R_to_beta_gamma(species, one(T)))
     BatchParam(b .* scale)
 end
 function BeamTracking.beta_gamma_to_v(bg::BatchParam)
@@ -48,22 +48,29 @@ if NORMALIZED_BATCH_FASTPATH_ENABLED &&
             bm::Beamlines.BMultipoleParams{BeamTracking.BatchParam,N},
             L,
             p_over_q_ref,
+            field_scale,
+            nrm=nothing,
         ) where {N}
-            if all(bm.normalized) && !any(bm.integrated) && all(iszero, bm.tilt)
+            if isone(field_scale) && all_normalized(nrm, bm.normalized) &&
+                    all(bm.normalized) && !any(bm.integrated) && all(iszero, bm.tilt)
                 return make_static(bm.n), make_static(bm.s)
             end
-            invoke(get_strengths, Tuple{Any,Any,Any}, bm, L, p_over_q_ref)
+            invoke(get_strengths, Tuple{Any,Any,Any,Any,Any},
+                   bm, L, p_over_q_ref, field_scale, nrm)
         end
 
         @inline function get_integrated_strengths(
             bm::Beamlines.BMultipoleParams{BeamTracking.BatchParam,N},
             L,
             p_over_q_ref,
+            field_scale,
         ) where {N}
-            if all(bm.normalized) && all(bm.integrated) && all(iszero, bm.tilt)
+            if isone(field_scale) && all(bm.normalized) && all(bm.integrated) &&
+                    all(iszero, bm.tilt)
                 return make_static(bm.n), make_static(bm.s)
             end
-            invoke(get_integrated_strengths, Tuple{Any,Any,Any}, bm, L, p_over_q_ref)
+            invoke(get_integrated_strengths, Tuple{Any,Any,Any,Any},
+                   bm, L, p_over_q_ref, field_scale)
         end
 
 
@@ -75,31 +82,37 @@ if NORMALIZED_BATCH_FASTPATH_ENABLED &&
             bm::Beamlines.BMultipole{BeamTracking.BatchParam},
             L,
             p_over_q_ref,
+            field_scale,
+            nrm=nothing,
         )
             tilt = getfield(bm.tilt, :batch)
-            if bm.normalized && !bm.integrated &&
+            if isone(field_scale) && all_normalized(nrm, bm.normalized) &&
+                    bm.normalized && !bm.integrated &&
                     tilt isa Number && iszero(tilt)
                 return bm.n, bm.s
             end
-            invoke(get_strengths, Tuple{Any,Any,Any}, bm, L, p_over_q_ref)
+            invoke(get_strengths, Tuple{Any,Any,Any,Any,Any},
+                   bm, L, p_over_q_ref, field_scale, nrm)
         end
 
         @inline function get_integrated_strengths(
             bm::Beamlines.BMultipole{BeamTracking.BatchParam},
             L,
             p_over_q_ref,
+            field_scale,
         )
             tilt = getfield(bm.tilt, :batch)
-            if bm.normalized && bm.integrated &&
+            if isone(field_scale) && bm.normalized && bm.integrated &&
                     tilt isa Number && iszero(tilt)
                 return bm.n, bm.s
             end
             invoke(
                 get_integrated_strengths,
-                Tuple{Any,Any,Any},
+                Tuple{Any,Any,Any,Any},
                 bm,
                 L,
                 p_over_q_ref,
+                field_scale,
             )
         end
     end)
